@@ -1,0 +1,730 @@
+<!DOCTYPE html>
+<html lang="bn" class="h-full">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>ফ্রি ভয়েস কল — App to App</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        body {
+            background: #07090f;
+            color: #f3f4f6;
+            font-family: system-ui, -apple-system, sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .glass {
+            background: linear-gradient(165deg, #131826 0%, #0b0e17 100%);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+        }
+        @keyframes pulseRing {
+            0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.55); }
+            70% { transform: scale(1.03); box-shadow: 0 0 0 18px rgba(34, 197, 94, 0); }
+            100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(34, 197, 94, 0); }
+        }
+        .ring-anim {
+            animation: pulseRing 1.6s infinite;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col max-w-md mx-auto px-3 py-4">
+
+    <!-- Toast -->
+    <div id="toastBox" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 w-11/12 max-w-sm space-y-2 pointer-events-none"></div>
+
+    <!-- Remote Audio Element -->
+    <audio id="remoteAudio" autoplay playsinline></audio>
+
+    <!-- 1. Login / Profile Setup Screen -->
+    <div id="loginScreen" class="my-auto glass rounded-3xl p-6 shadow-2xl">
+        <div class="text-center mb-6">
+            <div class="w-16 h-16 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center mx-auto mb-3 text-emerald-400 text-2xl">
+                <i class="fa fa-phone-volume"></i>
+            </div>
+            <h1 class="text-xl font-extrabold text-white">ফ্রি ভয়েস কল</h1>
+            <p class="text-xs text-gray-400 mt-1">অ্যাপ থেকে অ্যাপে সরাসরি ফ্রি অডিও কল করুন</p>
+        </div>
+
+        <form onsubmit="handleUserLogin(event)" class="space-y-3.5">
+            <div>
+                <label class="text-[11px] text-gray-400 block mb-1">আপনার নাম</label>
+                <input type="text" id="loginName" required placeholder="যেমন: মামুন" class="w-full bg-neutral-900/90 border border-neutral-800 rounded-xl px-3.5 py-3 text-xs text-white outline-none focus:border-emerald-500">
+            </div>
+            <div>
+                <label class="text-[11px] text-gray-400 block mb-1">আপনার মোবাইল নম্বর</label>
+                <input type="tel" id="loginPhone" required placeholder="যেমন: 01700000000" class="w-full bg-neutral-900/90 border border-neutral-800 rounded-xl px-3.5 py-3 text-xs text-white outline-none focus:border-emerald-500">
+            </div>
+            <button type="submit" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-3.5 rounded-xl text-xs shadow-lg shadow-emerald-600/25 active:scale-95 transition">
+                প্রবেশ করুন
+            </button>
+        </form>
+    </div>
+
+    <!-- 2. Main Dialer & Contacts Screen -->
+    <div id="mainScreen" class="hidden flex-1 flex flex-col gap-4">
+        <!-- Top Profile Bar -->
+        <div class="glass rounded-2xl p-3.5 flex items-center justify-between">
+            <div class="flex items-center gap-3 min-w-0">
+                <div class="w-10 h-10 rounded-full bg-emerald-600/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400 font-bold flex-shrink-0">
+                    <i class="fa fa-user text-sm"></i>
+                </div>
+                <div class="min-w-0">
+                    <div class="flex items-center gap-1.5">
+                        <h2 id="myDisplayName" class="text-sm font-bold text-white truncate"></h2>
+                        <span class="w-2 h-2 rounded-full bg-emerald-400 flex-shrink-0"></span>
+                    </div>
+                    <p id="myDisplayPhone" class="text-[11px] text-gray-400 font-mono truncate"></p>
+                </div>
+            </div>
+            <button onclick="logoutUser()" title="লগআউট" class="bg-neutral-900 hover:bg-red-950/50 text-gray-400 hover:text-red-400 border border-neutral-800 px-3 py-2 rounded-xl text-xs font-semibold active:scale-95 transition">
+                <i class="fa fa-sign-out-alt"></i>
+            </button>
+        </div>
+
+        <!-- Direct Number Dialer -->
+        <div class="glass rounded-2xl p-4">
+            <label class="text-[11px] text-gray-400 block mb-2">যাকে কল করতে চান তার নম্বর লিখুন</label>
+            <div class="flex gap-2">
+                <input type="tel" id="targetPhoneInput" placeholder="মোবাইল নম্বর দিন..." class="flex-1 bg-neutral-900 border border-neutral-800 rounded-xl px-3.5 py-3 text-sm text-white font-mono outline-none focus:border-emerald-500">
+                <button onclick="startCall(document.getElementById('targetPhoneInput').value)" class="bg-emerald-600 hover:bg-emerald-500 text-white px-4 rounded-xl font-bold text-xs flex items-center gap-1.5 shadow-lg shadow-emerald-600/25 active:scale-95 transition">
+                    <i class="fa fa-phone"></i> কল
+                </button>
+            </div>
+        </div>
+
+        <!-- Tabs: Users / History -->
+        <div class="grid grid-cols-2 gap-2 bg-neutral-900/90 p-1 rounded-2xl border border-neutral-800">
+            <button id="tabUsersBtn" onclick="switchTab('users')" class="py-2 rounded-xl text-xs font-bold bg-emerald-600 text-white transition">
+                <i class="fa fa-users mr-1"></i> ইউজার লিস্ট
+            </button>
+            <button id="tabHistoryBtn" onclick="switchTab('history')" class="py-2 rounded-xl text-xs font-bold text-gray-400 hover:text-white transition">
+                <i class="fa fa-history mr-1"></i> কল হিস্ট্রি
+            </button>
+        </div>
+
+        <!-- Users List -->
+        <div id="usersTabContent" class="glass rounded-2xl p-3 flex-1 overflow-y-auto space-y-2 max-h-[45vh]">
+            <p class="text-[11px] text-gray-400 px-1 mb-1">অ্যাপে যুক্ত ইউজারগণ:</p>
+            <div id="registeredUsersList" class="space-y-2"></div>
+        </div>
+
+        <!-- Call History List -->
+        <div id="historyTabContent" class="hidden glass rounded-2xl p-3 flex-1 overflow-y-auto space-y-2 max-h-[45vh]">
+            <p class="text-[11px] text-gray-400 px-1 mb-1">সাম্প্রতিক কলসমূহ:</p>
+            <div id="callHistoryList" class="space-y-2"></div>
+        </div>
+    </div>
+
+    <!-- 3. Incoming Call Modal -->
+    <div id="incomingCallModal" class="hidden fixed inset-0 bg-black/90 z-40 flex-col items-center justify-between p-8 text-center">
+        <div class="mt-10">
+            <span class="bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 text-xs font-bold px-3 py-1 rounded-full">ইনকামিং ভয়েস কল</span>
+            <div class="w-24 h-24 rounded-full bg-emerald-600/20 border-2 border-emerald-400 flex items-center justify-center mx-auto mt-6 text-emerald-400 text-3xl ring-anim">
+                <i class="fa fa-phone-volume"></i>
+            </div>
+            <h2 id="incomingCallerName" class="text-2xl font-extrabold text-white mt-5"></h2>
+            <p id="incomingCallerPhone" class="text-sm text-gray-400 font-mono mt-1"></p>
+        </div>
+
+        <div class="flex items-center justify-center gap-10 mb-8">
+            <button onclick="rejectIncomingCall()" class="flex flex-col items-center gap-2">
+                <div class="w-16 h-16 rounded-full bg-red-600 hover:bg-red-500 text-white flex items-center justify-center text-2xl shadow-lg shadow-red-600/30 active:scale-90 transition">
+                    <i class="fa fa-phone-slash"></i>
+                </div>
+                <span class="text-xs text-gray-300">রিজেক্ট</span>
+            </button>
+
+            <button onclick="acceptIncomingCall()" class="flex flex-col items-center gap-2">
+                <div class="w-16 h-16 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white flex items-center justify-center text-2xl shadow-lg shadow-emerald-600/30 active:scale-90 transition">
+                    <i class="fa fa-phone"></i>
+                </div>
+                <span class="text-xs text-gray-300">রিসিভ</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- 4. Active / Outgoing Call Screen -->
+    <div id="activeCallScreen" class="hidden fixed inset-0 bg-[#07090f] z-40 flex-col items-center justify-between p-8 text-center">
+        <div class="mt-10">
+            <p id="callStatusLabel" class="text-xs font-bold text-emerald-400 tracking-wide">কল কানেক্ট হচ্ছে...</p>
+            <div class="w-24 h-24 rounded-full bg-blue-600/15 border border-blue-500/30 flex items-center justify-center mx-auto mt-6 text-blue-400 text-3xl">
+                <i class="fa fa-user"></i>
+            </div>
+            <h2 id="remotePeerName" class="text-2xl font-extrabold text-white mt-5"></h2>
+            <p id="remotePeerPhone" class="text-sm text-gray-400 font-mono mt-1"></p>
+            <p id="callTimerText" class="text-base font-mono text-white/90 mt-3 hidden">00:00</p>
+        </div>
+
+        <div class="flex items-center justify-center gap-8 mb-8">
+            <button id="muteBtn" onclick="toggleMuteAudio()" class="flex flex-col items-center gap-2">
+                <div id="muteIconBox" class="w-14 h-14 rounded-full bg-neutral-800 hover:bg-neutral-700 text-white flex items-center justify-center text-xl border border-neutral-700 active:scale-90 transition">
+                    <i class="fa fa-microphone"></i>
+                </div>
+                <span id="muteLabel" class="text-xs text-gray-300">মিউট</span>
+            </button>
+
+            <button onclick="endCurrentCall(true)" class="flex flex-col items-center gap-2">
+                <div class="w-16 h-16 rounded-full bg-red-600 hover:bg-red-500 text-white flex items-center justify-center text-2xl shadow-lg shadow-red-600/30 active:scale-90 transition">
+                    <i class="fa fa-phone-slash"></i>
+                </div>
+                <span class="text-xs text-gray-300">কল কাটুন</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- Firebase Compat SDK -->
+    <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-database-compat.js"></script>
+
+    <script>
+        const firebaseConfig = {
+            apiKey: "AIzaSyAYxO1_5gBWcJQrHhfJRK1Bopr0AwKbgJY",
+            authDomain: "call-2df66.firebaseapp.com",
+            projectId: "call-2df66",
+            storageBucket: "call-2df66.firebasestorage.app",
+            messagingSenderId: "376841446224",
+            appId: "1:376841446224:web:580cd64c137a2a03704255",
+            measurementId: "G-K5Y6KYF7X1"
+        };
+
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.database();
+
+        const rtcConfig = {
+            iceServers: [
+                { urls: "stun:stun.l.google.com:19302" },
+                { urls: "stun:stun1.l.google.com:19302" },
+                { urls: "stun:stun2.l.google.com:19302" }
+            ]
+        };
+
+        let myName = localStorage.getItem("callApp_name") || "";
+        let myPhone = localStorage.getItem("callApp_phone") || "";
+        let allRegisteredUsers = {};
+
+        let peerConnection = null;
+        let localStream = null;
+        let activeCallId = null;
+        let activeRemotePhone = null;
+        let activeRemoteName = null;
+        let isCallerRole = false;
+        let isCallConnected = false;
+        let isMuted = false;
+        let callSeconds = 0;
+        let callTimerInterval = null;
+        let incomingCallData = null;
+
+        let incomingWatchRef = null;
+        let activeCallWatchRef = null;
+        let callerCandidatesRef = null;
+        let calleeCandidatesRef = null;
+
+        /* Simple Ringtone using Web Audio API */
+        let ringInterval = null;
+        let audioCtx = null;
+
+        function playRingtone() {
+            stopRingtone();
+            try {
+                const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+                audioCtx = new AudioContextClass();
+                const beep = () => {
+                    if (!audioCtx) return;
+                    const osc = audioCtx.createOscillator();
+                    const gain = audioCtx.createGain();
+                    osc.type = "sine";
+                    osc.frequency.setValueAtTime(740, audioCtx.currentTime);
+                    gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+                    osc.connect(gain);
+                    gain.connect(audioCtx.destination);
+                    osc.start();
+                    osc.stop(audioCtx.currentTime + 0.35);
+                };
+                beep();
+                ringInterval = setInterval(beep, 1400);
+            } catch (_) {}
+        }
+
+        function stopRingtone() {
+            if (ringInterval) {
+                clearInterval(ringInterval);
+                ringInterval = null;
+            }
+            if (audioCtx) {
+                audioCtx.close().catch(() => {});
+                audioCtx = null;
+            }
+        }
+
+        function showToast(msg, isError = false) {
+            const box = document.getElementById("toastBox");
+            const el = document.createElement("div");
+            el.className = `${isError ? "bg-red-600" : "bg-emerald-600"} text-white text-xs font-bold px-4 py-3 rounded-xl shadow-lg text-center`;
+            el.innerText = msg;
+            box.appendChild(el);
+            setTimeout(() => el.remove(), 2400);
+        }
+
+        function normalizePhone(raw) {
+            return String(raw || "").replace(/\D/g, "");
+        }
+
+        function switchTab(tab) {
+            const uBtn = document.getElementById("tabUsersBtn");
+            const hBtn = document.getElementById("tabHistoryBtn");
+            const uBox = document.getElementById("usersTabContent");
+            const hBox = document.getElementById("historyTabContent");
+
+            if (tab === "users") {
+                uBtn.className = "py-2 rounded-xl text-xs font-bold bg-emerald-600 text-white transition";
+                hBtn.className = "py-2 rounded-xl text-xs font-bold text-gray-400 hover:text-white transition";
+                uBox.classList.remove("hidden");
+                hBox.classList.add("hidden");
+            } else {
+                hBtn.className = "py-2 rounded-xl text-xs font-bold bg-emerald-600 text-white transition";
+                uBtn.className = "py-2 rounded-xl text-xs font-bold text-gray-400 hover:text-white transition";
+                hBox.classList.remove("hidden");
+                uBox.classList.add("hidden");
+                loadCallHistory();
+            }
+        }
+
+        function handleUserLogin(e) {
+            e.preventDefault();
+            const nameVal = document.getElementById("loginName").value.trim();
+            const phoneVal = normalizePhone(document.getElementById("loginPhone").value);
+            if (!nameVal || phoneVal.length < 6) {
+                showToast("সঠিক নাম ও নম্বর দিন", true);
+                return;
+            }
+            myName = nameVal;
+            myPhone = phoneVal;
+            localStorage.setItem("callApp_name", myName);
+            localStorage.setItem("callApp_phone", myPhone);
+            initAppSession();
+        }
+
+        function logoutUser() {
+            if (myPhone) {
+                db.ref("call_users/" + myPhone).update({ online: false, lastSeen: Date.now() });
+            }
+            endCurrentCall(false);
+            localStorage.removeItem("callApp_name");
+            localStorage.removeItem("callApp_phone");
+            myName = "";
+            myPhone = "";
+            document.getElementById("mainScreen").classList.add("hidden");
+            document.getElementById("loginScreen").classList.remove("hidden");
+        }
+
+        function initAppSession() {
+            document.getElementById("loginScreen").classList.add("hidden");
+            document.getElementById("mainScreen").classList.remove("hidden");
+            document.getElementById("myDisplayName").innerText = myName;
+            document.getElementById("myDisplayPhone").innerText = myPhone;
+
+            const userRef = db.ref("call_users/" + myPhone);
+            userRef.set({
+                name: myName,
+                phone: myPhone,
+                online: true,
+                lastSeen: Date.now()
+            });
+            userRef.onDisconnect().update({ online: false, lastSeen: Date.now() });
+
+            listenForUsers();
+            listenForIncomingCalls();
+            loadCallHistory();
+        }
+
+        function listenForUsers() {
+            db.ref("call_users").on("value", (snap) => {
+                allRegisteredUsers = snap.val() || {};
+                const listEl = document.getElementById("registeredUsersList");
+                const others = Object.values(allRegisteredUsers).filter(u => u && u.phone && u.phone !== myPhone);
+
+                if (others.length === 0) {
+                    listEl.innerHTML = `<p class="text-xs text-gray-500 text-center py-6">এখনো অন্য কোনো ইউজার যুক্ত হয়নি</p>`;
+                    return;
+                }
+
+                listEl.innerHTML = others.map(u => `
+                    <div class="flex items-center justify-between bg-neutral-900/80 border border-neutral-800/80 rounded-xl px-3 py-2.5">
+                        <div class="flex items-center gap-2.5 min-w-0">
+                            <span class="w-2.5 h-2.5 rounded-full ${u.online ? "bg-emerald-400" : "bg-neutral-600"} flex-shrink-0"></span>
+                            <div class="min-w-0">
+                                <p class="text-xs font-bold text-white truncate">${u.name}</p>
+                                <p class="text-[10px] text-gray-400 font-mono truncate">${u.phone}</p>
+                            </div>
+                        </div>
+                        <button onclick="startCall('${u.phone}')" class="bg-emerald-600/20 hover:bg-emerald-600 text-emerald-400 hover:text-white border border-emerald-500/30 w-9 h-9 rounded-xl flex items-center justify-center active:scale-95 transition">
+                            <i class="fa fa-phone text-xs"></i>
+                        </button>
+                    </div>
+                `).join("");
+            });
+        }
+
+        async function getMicrophoneStream() {
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                throw new Error("এই ব্রাউজারে মাইক্রোফোন সাপোর্ট নেই বা HTTPS লিংক প্রয়োজন।");
+            }
+            return await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+        }
+
+        function createPeerConnection(callId, isCaller) {
+            const pc = new RTCPeerConnection(rtcConfig);
+
+            if (localStream) {
+                localStream.getTracks().forEach(track => pc.addTrack(track, localStream));
+            }
+
+            pc.ontrack = (event) => {
+                const audioEl = document.getElementById("remoteAudio");
+                if (event.streams && event.streams[0]) {
+                    audioEl.srcObject = event.streams[0];
+                    audioEl.play().catch(() => {});
+                }
+            };
+
+            const localCandRef = db.ref(`calls/${callId}/${isCaller ? "callerCandidates" : "calleeCandidates"}`);
+            const remoteCandRef = db.ref(`calls/${callId}/${isCaller ? "calleeCandidates" : "callerCandidates"}`);
+
+            if (isCaller) callerCandidatesRef = localCandRef;
+            else calleeCandidatesRef = localCandRef;
+
+            pc.onicecandidate = (event) => {
+                if (event.candidate) {
+                    localCandRef.push(event.candidate.toJSON());
+                }
+            };
+
+            remoteCandRef.on("child_added", async (snap) => {
+                const cand = snap.val();
+                if (cand && pc.remoteDescription) {
+                    try {
+                        await pc.addIceCandidate(new RTCIceCandidate(cand));
+                    } catch (_) {}
+                }
+            });
+
+            pc.onconnectionstatechange = () => {
+                if (pc.connectionState === "connected") {
+                    markCallConnected();
+                } else if (pc.connectionState === "disconnected" || pc.connectionState === "failed") {
+                    endCurrentCall(true);
+                }
+            };
+
+            return pc;
+        }
+
+        function markCallConnected() {
+            if (isCallConnected) return;
+            isCallConnected = true;
+            stopRingtone();
+            document.getElementById("callStatusLabel").innerText = "কথা চলছে...";
+            document.getElementById("callTimerText").classList.remove("hidden");
+            callSeconds = 0;
+            updateTimerDisplay();
+            callTimerInterval = setInterval(() => {
+                callSeconds += 1;
+                updateTimerDisplay();
+            }, 1000);
+        }
+
+        function updateTimerDisplay() {
+            const mins = String(Math.floor(callSeconds / 60)).padStart(2, "0");
+            const secs = String(callSeconds % 60).padStart(2, "0");
+            document.getElementById("callTimerText").innerText = `${mins}:${secs}`;
+        }
+
+        async function startCall(rawTargetPhone) {
+            const targetPhone = normalizePhone(rawTargetPhone);
+            if (!targetPhone || targetPhone.length < 6) {
+                showToast("সঠিক নম্বর দিন", true);
+                return;
+            }
+            if (targetPhone === myPhone) {
+                showToast("নিজের নম্বরে কল দেওয়া যাবে না", true);
+                return;
+            }
+
+            try {
+                localStream = await getMicrophoneStream();
+            } catch (err) {
+                showToast(err.message || "মাইক্রোফোন অনুমতি পাওয়া যায়নি", true);
+                return;
+            }
+
+            const targetUser = allRegisteredUsers[targetPhone];
+            activeRemotePhone = targetPhone;
+            activeRemoteName = targetUser?.name || targetPhone;
+            isCallerRole = true;
+            isCallConnected = false;
+
+            const callRef = db.ref("calls").push();
+            activeCallId = callRef.key;
+
+            showActiveCallUI(activeRemoteName, activeRemotePhone, "রিং হচ্ছে...");
+            playRingtone();
+
+            peerConnection = createPeerConnection(activeCallId, true);
+            const offer = await peerConnection.createOffer();
+            await peerConnection.setLocalDescription(offer);
+
+            await callRef.set({
+                callerPhone: myPhone,
+                callerName: myName,
+                receiverPhone: targetPhone,
+                receiverName: activeRemoteName,
+                status: "ringing",
+                offer: { type: offer.type, sdp: offer.sdp },
+                createdAt: Date.now()
+            });
+
+            watchActiveCall(activeCallId);
+        }
+
+        function listenForIncomingCalls() {
+            if (incomingWatchRef) incomingWatchRef.off();
+            incomingWatchRef = db.ref("calls").orderByChild("receiverPhone").equalTo(myPhone);
+
+            incomingWatchRef.on("child_added", (snap) => {
+                const data = snap.val();
+                const callId = snap.key;
+                if (!data || data.status !== "ringing") return;
+                if (activeCallId) return;
+
+                incomingCallData = { id: callId, ...data };
+                document.getElementById("incomingCallerName").innerText = data.callerName || data.callerPhone;
+                document.getElementById("incomingCallerPhone").innerText = data.callerPhone;
+
+                const modal = document.getElementById("incomingCallModal");
+                modal.classList.remove("hidden");
+                modal.classList.add("flex");
+                playRingtone();
+            });
+        }
+
+        async function acceptIncomingCall() {
+            if (!incomingCallData) return;
+            stopRingtone();
+
+            const callObj = incomingCallData;
+            incomingCallData = null;
+
+            const modal = document.getElementById("incomingCallModal");
+            modal.classList.add("hidden");
+            modal.classList.remove("flex");
+
+            try {
+                localStream = await getMicrophoneStream();
+            } catch (err) {
+                showToast("মাইক্রোফোন অনুমতি প্রয়োজন", true);
+                db.ref("calls/" + callObj.id).update({ status: "ended" });
+                return;
+            }
+
+            activeCallId = callObj.id;
+            activeRemotePhone = callObj.callerPhone;
+            activeRemoteName = callObj.callerName || callObj.callerPhone;
+            isCallerRole = false;
+            isCallConnected = false;
+
+            showActiveCallUI(activeRemoteName, activeRemotePhone, "সংযুক্ত হচ্ছে...");
+
+            peerConnection = createPeerConnection(activeCallId, false);
+            await peerConnection.setRemoteDescription(new RTCSessionDescription(callObj.offer));
+
+            const answer = await peerConnection.createAnswer();
+            await peerConnection.setLocalDescription(answer);
+
+            await db.ref("calls/" + activeCallId).update({
+                status: "accepted",
+                answer: { type: answer.type, sdp: answer.sdp }
+            });
+
+            markCallConnected();
+            watchActiveCall(activeCallId);
+        }
+
+        function rejectIncomingCall() {
+            stopRingtone();
+            const modal = document.getElementById("incomingCallModal");
+            modal.classList.add("hidden");
+            modal.classList.remove("flex");
+
+            if (incomingCallData) {
+                db.ref("calls/" + incomingCallData.id).update({ status: "rejected" }).then(() => {
+                    setTimeout(() => db.ref("calls/" + incomingCallData.id).remove(), 2000);
+                });
+                incomingCallData = null;
+            }
+        }
+
+        function watchActiveCall(callId) {
+            if (activeCallWatchRef) activeCallWatchRef.off();
+            activeCallWatchRef = db.ref("calls/" + callId);
+
+            activeCallWatchRef.on("value", async (snap) => {
+                const data = snap.val();
+                if (!data) {
+                    endCurrentCall(false);
+                    return;
+                }
+
+                if (isCallerRole && data.answer && peerConnection && !peerConnection.currentRemoteDescription) {
+                    await peerConnection.setRemoteDescription(new RTCSessionDescription(data.answer));
+                    markCallConnected();
+                }
+
+                if (data.status === "rejected") {
+                    showToast("কল রিজেক্ট করা হয়েছে", true);
+                    endCurrentCall(false);
+                } else if (data.status === "ended") {
+                    endCurrentCall(false);
+                }
+            });
+        }
+
+        function showActiveCallUI(name, phone, statusText) {
+            document.getElementById("remotePeerName").innerText = name;
+            document.getElementById("remotePeerPhone").innerText = phone;
+            document.getElementById("callStatusLabel").innerText = statusText;
+            document.getElementById("callTimerText").classList.add("hidden");
+            isMuted = false;
+            updateMuteUI();
+
+            const screen = document.getElementById("activeCallScreen");
+            screen.classList.remove("hidden");
+            screen.classList.add("flex");
+        }
+
+        function toggleMuteAudio() {
+            if (!localStream) return;
+            isMuted = !isMuted;
+            localStream.getAudioTracks().forEach(t => { t.enabled = !isMuted; });
+            updateMuteUI();
+        }
+
+        function updateMuteUI() {
+            const box = document.getElementById("muteIconBox");
+            const label = document.getElementById("muteLabel");
+            if (isMuted) {
+                box.className = "w-14 h-14 rounded-full bg-amber-600 text-white flex items-center justify-center text-xl active:scale-90 transition";
+                box.innerHTML = `<i class="fa fa-microphone-slash"></i>`;
+                label.innerText = "আনমিউট";
+            } else {
+                box.className = "w-14 h-14 rounded-full bg-neutral-800 hover:bg-neutral-700 text-white flex items-center justify-center text-xl border border-neutral-700 active:scale-90 transition";
+                box.innerHTML = `<i class="fa fa-microphone"></i>`;
+                label.innerText = "মিউট";
+            }
+        }
+
+        function saveCallLogEntry(peerPhone, peerName, direction, durationSec) {
+            if (!myPhone || !peerPhone) return;
+            db.ref("call_logs/" + myPhone).push({
+                peerPhone,
+                peerName: peerName || peerPhone,
+                direction,
+                durationSec,
+                time: new Date().toLocaleString("bn-BD")
+            });
+        }
+
+        function endCurrentCall(notifyRemote) {
+            stopRingtone();
+            if (callTimerInterval) {
+                clearInterval(callTimerInterval);
+                callTimerInterval = null;
+            }
+
+            if (activeCallId && isCallerRole && isCallConnected) {
+                saveCallLogEntry(activeRemotePhone, activeRemoteName, "outgoing", callSeconds);
+            } else if (activeCallId && !isCallerRole && isCallConnected) {
+                saveCallLogEntry(activeRemotePhone, activeRemoteName, "incoming", callSeconds);
+            }
+
+            if (activeCallWatchRef) {
+                activeCallWatchRef.off();
+                activeCallWatchRef = null;
+            }
+            if (callerCandidatesRef) {
+                callerCandidatesRef.off();
+                callerCandidatesRef = null;
+            }
+            if (calleeCandidatesRef) {
+                calleeCandidatesRef.off();
+                calleeCandidatesRef = null;
+            }
+
+            if (notifyRemote && activeCallId) {
+                const refToEnd = db.ref("calls/" + activeCallId);
+                refToEnd.update({ status: "ended" }).then(() => {
+                    setTimeout(() => refToEnd.remove(), 2500);
+                });
+            }
+
+            if (peerConnection) {
+                peerConnection.close();
+                peerConnection = null;
+            }
+            if (localStream) {
+                localStream.getTracks().forEach(t => t.stop());
+                localStream = null;
+            }
+
+            const remoteAudio = document.getElementById("remoteAudio");
+            if (remoteAudio) remoteAudio.srcObject = null;
+
+            activeCallId = null;
+            activeRemotePhone = null;
+            activeRemoteName = null;
+            isCallConnected = false;
+            callSeconds = 0;
+
+            const screen = document.getElementById("activeCallScreen");
+            screen.classList.add("hidden");
+            screen.classList.remove("flex");
+        }
+
+        function loadCallHistory() {
+            if (!myPhone) return;
+            const box = document.getElementById("callHistoryList");
+            db.ref("call_logs/" + myPhone).limitToLast(20).on("value", (snap) => {
+                const raw = snap.val();
+                if (!raw) {
+                    box.innerHTML = `<p class="text-xs text-gray-500 text-center py-6">কোনো কল হিস্ট্রি নেই</p>`;
+                    return;
+                }
+                const items = Object.values(raw).reverse();
+                box.innerHTML = items.map(item => {
+                    const m = String(Math.floor((item.durationSec || 0) / 60)).padStart(2, "0");
+                    const s = String((item.durationSec || 0) % 60).padStart(2, "0");
+                    return `
+                    <div class="flex items-center justify-between bg-neutral-900/80 border border-neutral-800/80 rounded-xl px-3 py-2.5">
+                        <div>
+                            <p class="text-xs font-bold text-white">${item.peerName}</p>
+                            <p class="text-[10px] text-gray-400 font-mono">${item.peerPhone} • ${item.direction === "outgoing" ? "আউটগোয়িং" : "ইনকামিং"}</p>
+                            <p class="text-[9px] text-gray-500 mt-0.5">${item.time || ""}</p>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <span class="text-[11px] font-mono text-emerald-400">${m}:${s}</span>
+                            <button onclick="startCall('${item.peerPhone}')" class="bg-emerald-600/20 hover:bg-emerald-600 text-emerald-400 hover:text-white border border-emerald-500/30 w-8 h-8 rounded-lg flex items-center justify-center active:scale-95 transition">
+                                <i class="fa fa-phone text-[10px]"></i>
+                            </button>
+                        </div>
+                    </div>`;
+                }).join("");
+            });
+        }
+
+        window.addEventListener("DOMContentLoaded", () => {
+            if (myName && myPhone) {
+                initAppSession();
+            }
+        });
+    </script>
+</body>
+</html>
